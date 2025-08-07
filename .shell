@@ -1,0 +1,68 @@
+# ───── FULL AUTOMATED REACT NATIVE HELLO WORLD PREVIEW ─────
+$ErrorActionPreference = "Stop"
+
+# ───── CONFIGURATION ─────
+$projectName = "HelloRN"
+$baseDir     = "C:\Users\PCEL SERVICE\Desktop\ReactNativeProjects"
+$projDir     = "$baseDir\$projectName"
+$AvdName     = "Pixel_5_API_33"
+
+$jdk17       = "C:\Program Files\Android\Android Studio\jbr"
+$nodePath    = "$env:ProgramFiles\nodejs"
+$androidSDK  = "$env:LOCALAPPDATA\Android\Sdk"
+$buildGradle = "$projDir\android\build.gradle"
+$correctNdk  = "26.3.11579264"
+$wrongNdk    = "$androidSDK\ndk\27.1.12297006"
+
+# ───── SET ENVIRONMENT VARIABLES ─────
+$env:JAVA_HOME = $jdk17
+$cleanPath = ($env:Path -split ';' | Where-Object { $_ -notmatch '\\jbr\\|\\jdk-' }) -join ';'
+$env:Path = "$jdk17\bin;$nodePath;$cleanPath"
+
+# ───── CREATE BASE FOLDER ─────
+if (-Not (Test-Path $baseDir)) {
+    New-Item -ItemType Directory -Path $baseDir | Out-Null
+}
+
+# ───── INIT REACT NATIVE PROJECT USING NEW CLI ─────
+if (-Not (Test-Path $projDir)) {
+    Write-Host "📦 Creating new React Native project using official CLI..."
+    cd $baseDir
+    npx @react-native-community/cli init $projectName
+} else {
+    Write-Host "📁 Project already exists at $projDir — skipping init."
+}
+
+# ───── INSTALL DEPENDENCIES ─────
+cd $projDir
+Write-Host "📥 Installing npm dependencies..."
+npm install
+
+# ───── PATCH NDK VERSION ─────
+if (Test-Path $buildGradle) {
+    Write-Host "🛠️ Forcing ndkVersion = $correctNdk in build.gradle..."
+    (gc $buildGradle) -replace 'ndkVersion\s*=\s*"\d+\.\d+\.\d+"', "ndkVersion = `"$correctNdk`"" | Set-Content $buildGradle
+}
+
+# ───── DELETE WRONG NDK IF EXISTS ─────
+if (Test-Path $wrongNdk) {
+    Write-Host "🗑️ Removing incorrect NDK 27.1.12297006..."
+    Remove-Item -Recurse -Force $wrongNdk
+}
+
+# ───── START EMULATOR ─────
+Write-Host "📱 Launching Android Emulator: $AvdName..."
+Start-Process "$androidSDK\emulator\emulator.exe" -ArgumentList "-avd $AvdName -no-snapshot-load" -WindowStyle Minimized
+Start-Sleep -Seconds 30
+
+# ───── CLEAN BUILD ─────
+Write-Host "🧹 Cleaning Android build..."
+cd "$projDir\android"
+if (Test-Path "app\build") { Remove-Item -Recurse -Force "app\build" }
+if (Test-Path "build")     { Remove-Item -Recurse -Force "build" }
+.\gradlew.bat clean
+
+# ───── RUN THE APP ─────
+Write-Host "🚀 Running Hello World app on emulator..."
+cd "$projDir"
+npx react-native run-android
